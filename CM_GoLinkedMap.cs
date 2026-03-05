@@ -39,6 +39,19 @@ namespace CrossMapWorkMVP
             if (pawn == null || pawn.Map == null) return null;
             if (!CrossMapLink.IsReady) return null;
 
+            // ✅ Guard: 크로스맵 운반 잡 진행 중에는 맵 이동 잡이 끼어들지 않게 한다.
+            try
+            {
+                var cur = pawn.CurJob;
+                if (cur != null && cur.def != null && cur.def.defName == "CMW_HaulAcrossMaps") return null;
+
+                var drv = pawn.jobs?.curDriver;
+                if (drv != null && drv.GetType().Name == "JobDriver_CMW_HaulAcrossMaps") return null;
+
+                if (pawn.carryTracker != null && pawn.carryTracker.CarriedThing != null) return null;
+            }
+            catch { }
+
             Map outside = CrossMapLink.OutsideMap;
             Map inside = CrossMapLink.InsideMap;
             if (outside == null || inside == null) return null;
@@ -142,6 +155,19 @@ namespace CrossMapWorkMVP
             if (pawn == null || pawn.Map == null) return null;
             if (!CrossMapLink.IsReady) return null;
 
+            // ✅ Guard: 크로스맵 운반 잡 진행 중에는 맵 이동 잡이 끼어들지 않게 한다.
+            try
+            {
+                var cur = pawn.CurJob;
+                if (cur != null && cur.def != null && cur.def.defName == "CMW_HaulAcrossMaps") return null;
+
+                var drv = pawn.jobs?.curDriver;
+                if (drv != null && drv.GetType().Name == "JobDriver_CMW_HaulAcrossMaps") return null;
+
+                if (pawn.carryTracker != null && pawn.carryTracker.CarriedThing != null) return null;
+            }
+            catch { }
+
             Map inside = CrossMapLink.InsideMap;
             Map outside = CrossMapLink.OutsideMap;
             if (inside == null || outside == null) return null;
@@ -177,7 +203,6 @@ namespace CrossMapWorkMVP
 
     /// <summary>
     /// ✅ A안 2: Bill 재료가 반대편에만 있으면, 폰을 "재료 맵"으로 보내 BillHaul(소스 스캔)을 생성하게 한다.
-    /// (이 클래스는 너가 쓰던 원본 그대로 유지)
     /// </summary>
     public class WorkGiver_CMW_GoToMaterialMapForBills : WorkGiver
     {
@@ -192,6 +217,19 @@ namespace CrossMapWorkMVP
         {
             if (pawn == null || pawn.Map == null) return true;
             if (!CrossMapLink.IsReady) return true;
+
+            // ✅ Guard: CMW_HaulAcrossMaps 수행 중 / 들고 운반 중이면 절대 끼어들지 않음
+            try
+            {
+                var cur = pawn.CurJob;
+                if (cur != null && cur.def != null && cur.def.defName == "CMW_HaulAcrossMaps") return true;
+
+                var drv = pawn.jobs?.curDriver;
+                if (drv != null && drv.GetType().Name == "JobDriver_CMW_HaulAcrossMaps") return true;
+
+                if (pawn.carryTracker != null && pawn.carryTracker.CarriedThing != null) return true;
+            }
+            catch { }
 
             Map a = CrossMapLink.InsideMap;
             Map b = CrossMapLink.OutsideMap;
@@ -212,6 +250,19 @@ namespace CrossMapWorkMVP
         {
             if (pawn == null || pawn.Map == null) return null;
             if (!CrossMapLink.IsReady) return null;
+
+            // ✅ Guard(중요): ShouldSkip을 어떤 이유로 통과해도, 잡 생성 직전에 다시 차단
+            try
+            {
+                var cur = pawn.CurJob;
+                if (cur != null && cur.def != null && cur.def.defName == "CMW_HaulAcrossMaps") return null;
+
+                var drv = pawn.jobs?.curDriver;
+                if (drv != null && drv.GetType().Name == "JobDriver_CMW_HaulAcrossMaps") return null;
+
+                if (pawn.carryTracker != null && pawn.carryTracker.CarriedThing != null) return null;
+            }
+            catch { }
 
             Map a = CrossMapLink.InsideMap;
             Map b = CrossMapLink.OutsideMap;
