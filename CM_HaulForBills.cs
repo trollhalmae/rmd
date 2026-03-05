@@ -354,9 +354,6 @@ namespace CrossMapWorkMVP
             job.targetQueueB.Clear();
             if (bench != null) job.targetQueueB.Add(bench);
 
-            // also set targetB for reliable goto-to-bench in JobDriver
-            if (bench != null) job.targetB = bench;
-
             // Queue A: only remaining needed amount
             if (job.targetQueueA == null) job.targetQueueA = new List<LocalTargetInfo>();
             if (job.countQueue == null) job.countQueue = new List<int>();

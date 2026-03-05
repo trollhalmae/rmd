@@ -238,7 +238,8 @@ namespace CrossMapWorkMVP
                 initAction = () =>
                 {
                     Building b = null;
-                    try { b = job?.targetB.Thing as Building; } catch { b = null; }
+                    if (job?.targetQueueB != null && job.targetQueueB.Count > 0)
+                        b = job.targetQueueB[0].Thing as Building;
 
                     if (b == null || b.Destroyed || b.Map != pawn.Map)
                     {
