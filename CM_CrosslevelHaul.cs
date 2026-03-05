@@ -43,6 +43,33 @@ namespace CrossMapWorkMVP
                 unloadIndex = 0;
                 unloadList = null;
                 collectedAny = false;
+
+                try
+                {
+                    string defName = job?.def?.defName ?? "null";
+                    string aTag = (job != null && job.targetA.IsValid && job.targetA.HasThing)
+                        ? CMW_DebugLog.ThingTag(job.targetA.Thing)
+                        : "none";
+                    string bTag = (job != null && job.targetB.IsValid)
+                        ? job.targetB.ToString()
+                        : "none";
+                    int qA = job?.targetQueueA?.Count ?? 0;
+                    int qB = job?.targetQueueB?.Count ?? 0;
+                    int mapId = pawn?.Map?.uniqueID ?? -1;
+
+                    CMW_DebugLog.Stage(pawn, "JobStart",
+                        $"def={defName} A={aTag} B={bTag} queueA={qA} queueB={qB} map={mapId}",
+                        30);
+                }
+                catch { }
+            });
+
+            yield return CMW_ToilHelpers.Instant(() =>
+            {
+                collectIndex = 0;
+                unloadIndex = 0;
+                unloadList = null;
+                collectedAny = false;
             });
 
             // ---------------- collect loop (PUAH-like queue) ----------------
@@ -182,6 +209,11 @@ namespace CrossMapWorkMVP
             });
 
             // go to portal cell on current map (targetB)
+            yield return CMW_ToilHelpers.Instant(() =>
+            {
+                try { CMW_DebugLog.Stage(pawn, "GotoPortal", $"def={job?.def?.defName} B={job?.targetB} map={pawn?.Map?.uniqueID}", 30); } catch { }
+            });
+
             yield return Toils_Goto.GotoCell(TargetIndex.B, PathEndMode.OnCell);
             yield return Toils_General.Wait(UseDelayTicks);
 
@@ -349,6 +381,27 @@ namespace CrossMapWorkMVP
                     found = false;
                     storeCell = IntVec3.Invalid;
                 }
+
+                // --- DEBUG: why/where we drop ---
+                try
+                {
+                    string qb0 = "none";
+                    try
+                    {
+                        if (job?.targetQueueB != null && job.targetQueueB.Count > 0)
+                            qb0 = job.targetQueueB[0].Thing != null
+                                ? job.targetQueueB[0].Thing.GetType().Name
+                                : job.targetQueueB[0].ToString();
+                    }
+                    catch { }
+
+                    CMW_DebugLog.Stage(pawn, "DropPlan",
+                        $"def={job?.def?.defName} item={CMW_DebugLog.ThingTag(it)} isBill={isBillHaul} qb0={qb0} " +
+                        $"foundStore={found} storeCell={storeCell} bench={(billBench != null ? billBench.Position.ToString() : "null")} " +
+                        $"pos={pawn.Position} map={pawn.Map?.uniqueID}",
+                        30);
+                }
+                catch { }
 
                 IntVec3 dropCell;
                 ThingPlaceMode mode;
