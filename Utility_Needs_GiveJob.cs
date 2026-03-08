@@ -42,6 +42,15 @@ namespace CrossMapWorkMVP
             if (pawn.CurJob != null && pawn.CurJob.def == CMW_JobDefOf.CMW_UsePortal)
                 return;
 
+            bool urgentNeedNow = ShouldYieldNow(pawn, out string urgentReason);
+            bool blockNeedPortalForBillChain = IsCrossMapBillChainActive(pawn) && !urgentNeedNow;
+            if (blockNeedPortalForBillChain)
+            {
+                Log.Message("[CMW_BillTest][NEED] SkipNeedPortalDuringBillChain pawn=" + pawn.LabelShort
+                    + " curJob=" + (pawn.CurJob?.def?.defName ?? "null") + " source=Joy");
+                return;
+            }
+
             bool curHasJoy = MapHasAnyJoySource(curMap);
             bool otherHasJoy = MapHasAnyJoySource(otherMap);
 
@@ -93,6 +102,84 @@ namespace CrossMapWorkMVP
             job.checkOverrideOnExpire = true;
             job.playerForced = false;
             return job;
+        }
+
+
+        private static bool IsCrossMapBillChainJob(Job job)
+        {
+            if (job == null || job.def == null) return false;
+
+            if (job.def == JobDefOf.DoBill) return true;
+
+            string defName = job.def.defName;
+            if (string.IsNullOrEmpty(defName)) return false;
+
+            return defName == "DoBill"
+                || defName == "CMW_DoBillAcrossMaps"
+                || defName == "CMW_DeliverBillAcrossMapsPayload"
+                || defName == "CMW_ResumeBillAcrossMaps";
+        }
+
+        private static bool IsCrossMapBillChainActive(Pawn pawn)
+        {
+            if (pawn == null || pawn.jobs == null) return false;
+
+            if (IsCrossMapBillChainJob(pawn.CurJob))
+                return true;
+
+            if (pawn.jobs.jobQueue != null)
+            {
+                for (int i = 0; i < pawn.jobs.jobQueue.Count; i++)
+                {
+                    Job queued = pawn.jobs.jobQueue[i].job;
+                    if (IsCrossMapBillChainJob(queued))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+
+        private static bool ShouldYieldNow(Pawn pawn, out string reason)
+        {
+            reason = null;
+            if (pawn == null || pawn.needs == null) return false;
+
+            try
+            {
+                var food = pawn.needs.food;
+                if (food != null && food.CurLevelPercentage <= 0.30f)
+                {
+                    reason = "food:" + food.CurLevelPercentage.ToString("F2");
+                    return true;
+                }
+            }
+            catch { }
+
+            try
+            {
+                var rest = pawn.needs.rest;
+                if (rest != null && rest.CurLevelPercentage <= 0.30f)
+                {
+                    reason = "rest:" + rest.CurLevelPercentage.ToString("F2");
+                    return true;
+                }
+            }
+            catch { }
+
+            try
+            {
+                var joy = pawn.needs.joy;
+                if (joy != null && joy.CurLevelPercentage <= 0.30f)
+                {
+                    reason = "joy:" + joy.CurLevelPercentage.ToString("F2");
+                    return true;
+                }
+            }
+            catch { }
+
+            return false;
         }
 
         // ---- Joy detection (old working style) ----

@@ -65,15 +65,18 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Class2.cs" />
     <Compile Include="CMW_BillDeliveryGuard.cs" />
     <Compile Include="CM_BillUtil.cs" />
     <Compile Include="CM_CrossLevelHaulUtil.cs" />
     <Compile Include="CM_Harmony.cs" />
     <Compile Include="CM_DIA.cs" />
     <Compile Include="CM_Jobdriver.cs" />
+    <Compile Include="CM_JobFactory.cs" />
     <Compile Include="CM_PUAHCompat.cs" />
     <Compile Include="CM_HaulForBills.cs" />
     <Compile Include="CM_GoLinkedMap.cs" />
+    <Compile Include="CM_ResumeBillAcrossMaps.cs" />
     <Compile Include="CM_ToilHelpers.cs" />
     <Compile Include="Utility_PUAHcompat.cs" />
     <Compile Include="CM_CrosslevelHaul.cs" />
@@ -86,8 +89,10 @@
     <Compile Include="Utility_Needs_rest.cs" />
     <Compile Include="CM_HaulToStorage.cs" />
     <Compile Include="CM_JobDefOf.cs" />
-    <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Utility_movehelp.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Properties\" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

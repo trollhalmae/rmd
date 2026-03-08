@@ -1,8 +1,4 @@
-﻿// CMW_JobDefOf2.cs
-// Separate DefOf holder to avoid CS0103 when files are reorganized.
-// RimWorld 1.6 / C# 7.3 compatible
-
-using RimWorld;
+﻿using RimWorld;
 using Verse;
 
 namespace CrossMapWorkMVP
@@ -11,9 +7,10 @@ namespace CrossMapWorkMVP
     public static class CMW_JobDefOf2
     {
         public static JobDef CMW_HaulAcrossMaps;
-
-        // Teleport-only helper job: sends a pawn to the linked map (typically Outside->Inside)
         public static JobDef CMW_GoToLinkedMap;
+        public static JobDef CMW_DoBillAcrossMaps;
+        public static JobDef CMW_DeliverBillAcrossMapsPayload;
+        public static JobDef CMW_ResumeBillAcrossMaps;
 
         static CMW_JobDefOf2()
         {

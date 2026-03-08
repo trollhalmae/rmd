@@ -21,7 +21,6 @@ namespace CrossMapWorkMVP
             Log.Message($"[CrossMapWorkMVP] Inside map set: id={Find.CurrentMap.uniqueID}");
         }
 
-        // --- ToolMap: click a cell on map ---
         [DebugAction("CrossMapWorkMVP", "Set Outside Portal Cell (tool)", allowedGameStates = AllowedGameStates.PlayingOnMap, actionType = DebugActionType.ToolMap)]
         public static void SetOutsidePortalCell()
         {
@@ -45,96 +44,86 @@ namespace CrossMapWorkMVP
             Log.Message("[CrossMapWorkMVP] Link cleared.");
         }
     }
-        /// <summary>
-        /// Spam-throttled logger for CrossMapWorkMVP.
-        /// </summary>
-        public static class CMW_DebugLog
+
+    public static class CMW_DebugLog
+    {
+        public static bool Enabled = true;
+        public static bool EnableHasJobReject = false;
+
+        private static readonly Dictionary<int, int> _nextTickByKey = new Dictionary<int, int>(512);
+
+        public static void MsgThrottled(string msg, int intervalTicks = 120)
         {
-            // DevMode일 때만 켜고 싶으면 true 대신 Prefs.DevMode로 바꾸면 됨.
-            public static bool Enabled = true;
+            if (!Enabled) return;
+            int key = msg.GetHashCode();
+            int now = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
+            int next;
+            if (_nextTickByKey.TryGetValue(key, out next) && now < next) return;
+            _nextTickByKey[key] = now + Math.Max(10, intervalTicks);
+            Log.Message(msg);
+        }
 
-            // 같은 키는 intervalTicks 동안 1번만 출력
-            private static readonly Dictionary<int, int> _nextTickByKey = new Dictionary<int, int>(512);
+        public static void WarnThrottled(string msg, int intervalTicks = 180)
+        {
+            if (!Enabled) return;
+            int key = (msg.GetHashCode() * 397) ^ 0x5f3759df;
+            int now = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
+            int next;
+            if (_nextTickByKey.TryGetValue(key, out next) && now < next) return;
+            _nextTickByKey[key] = now + Math.Max(10, intervalTicks);
+            Log.Warning(msg);
+        }
 
-            public static void MsgThrottled(string msg, int intervalTicks = 120)
+        public static string PawnTag(Pawn p)
+        {
+            if (p == null) return "pawn=null";
+            string mapId = p.Map != null ? p.Map.uniqueID.ToString() : "null";
+            return $"{p.LabelShort}(id={p.thingIDNumber},map={mapId})";
+        }
+
+        public static string ThingTag(Thing t)
+        {
+            if (t == null) return "thing=null";
+            string mapId = t.Map != null ? t.Map.uniqueID.ToString() : "null";
+            string pos = t.Spawned ? t.Position.ToString() : "(unspawned)";
+            string hold = "hold=null";
+            try
             {
-                if (!Enabled) return;
-                int key = msg.GetHashCode();
-                int now = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
-
-                int next;
-                if (_nextTickByKey.TryGetValue(key, out next) && now < next) return;
-
-                _nextTickByKey[key] = now + Math.Max(10, intervalTicks);
-                Log.Message(msg);
+                if (t.holdingOwner != null) hold = "holdingOwner!=null";
+                else if (t.ParentHolder != null && !(t.ParentHolder is Map)) hold = "parentHolder!=Map";
+                else hold = "onMap";
             }
+            catch { }
+            return $"{t.def.defName}(stack={t.stackCount},pos={pos},map={mapId},{hold})";
+        }
 
-            public static void WarnThrottled(string msg, int intervalTicks = 180)
-            {
-                if (!Enabled) return;
-                int key = (msg.GetHashCode() * 397) ^ 0x5f3759df;
-                int now = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
+        public static void HasJobReject(Pawn pawn, Thing t, string reason, string extra = null, int intervalTicks = 120)
+        {
+            if (!Enabled || !EnableHasJobReject) return;
+            string msg = $"[CMW][HasJobReject] {reason} pawn={PawnTag(pawn)} thing={ThingTag(t)}" +
+                         (string.IsNullOrEmpty(extra) ? "" : $" extra=({extra})");
+            MsgThrottled(msg, intervalTicks);
+        }
 
-                int next;
-                if (_nextTickByKey.TryGetValue(key, out next) && now < next) return;
+        public static void JobMade(Pawn pawn, Thing root, Map hubMap, IntVec3 approach, IntVec3 arrival, int qCount)
+        {
+            if (!Enabled) return;
+            string hubId = hubMap != null ? hubMap.uniqueID.ToString() : "null";
+            MsgThrottled($"[CMW][JobMade] pawn={PawnTag(pawn)} root={ThingTag(root)} hubMap={hubId} approach={approach} arrival={arrival} queue={qCount}", 60);
+        }
 
-                _nextTickByKey[key] = now + Math.Max(10, intervalTicks);
-                Log.Warning(msg);
-            }
+        public static void Stage(Pawn pawn, string stage, string extra = null, int intervalTicks = 90)
+        {
+            if (!Enabled) return;
+            string msg = $"[CMW][Stage] {stage} pawn={PawnTag(pawn)}" + (string.IsNullOrEmpty(extra) ? "" : $" extra=({extra})");
+            MsgThrottled(msg, intervalTicks);
+        }
 
-            public static string PawnTag(Pawn p)
-            {
-                if (p == null) return "pawn=null";
-                string mapId = p.Map != null ? p.Map.uniqueID.ToString() : "null";
-                return $"{p.LabelShort}(id={p.thingIDNumber},map={mapId})";
-            }
-
-            public static string ThingTag(Thing t)
-            {
-                if (t == null) return "thing=null";
-                string mapId = t.Map != null ? t.Map.uniqueID.ToString() : "null";
-                string pos = t.Spawned ? t.Position.ToString() : "(unspawned)";
-                string hold = "hold=null";
-                try
-                {
-                    if (t.holdingOwner != null) hold = "holdingOwner!=null";
-                    else if (t.ParentHolder != null && !(t.ParentHolder is Map)) hold = "parentHolder!=Map";
-                    else hold = "onMap";
-                }
-                catch { }
-                return $"{t.def.defName}(stack={t.stackCount},pos={pos},map={mapId},{hold})";
-            }
-
-            /// <summary>
-            /// 핵심: HasJobOnThing에서 false 직전에 찍는 한 줄
-            /// </summary>
-            public static void HasJobReject(Pawn pawn, Thing t, string reason, string extra = null, int intervalTicks = 120)
-            {
-                if (!Enabled) return;
-                string msg = $"[CMW][HasJobReject] {reason} pawn={PawnTag(pawn)} thing={ThingTag(t)}" +
-                             (string.IsNullOrEmpty(extra) ? "" : $" extra=({extra})");
-                MsgThrottled(msg, intervalTicks);
-            }
-
-            public static void JobMade(Pawn pawn, Thing root, Map hubMap, IntVec3 approach, IntVec3 arrival, int qCount)
-            {
-                if (!Enabled) return;
-                string hubId = hubMap != null ? hubMap.uniqueID.ToString() : "null";
-                MsgThrottled($"[CMW][JobMade] pawn={PawnTag(pawn)} root={ThingTag(root)} hubMap={hubId} approach={approach} arrival={arrival} queue={qCount}", 60);
-            }
-
-            public static void Stage(Pawn pawn, string stage, string extra = null, int intervalTicks = 90)
-            {
-                if (!Enabled) return;
-                string msg = $"[CMW][Stage] {stage} pawn={PawnTag(pawn)}" + (string.IsNullOrEmpty(extra) ? "" : $" extra=({extra})");
-                MsgThrottled(msg, intervalTicks);
-            }
-
-            public static void StageFail(Pawn pawn, string stage, string fail, string extra = null, int intervalTicks = 120)
-            {
-                if (!Enabled) return;
-                string msg = $"[CMW][Fail] {stage}:{fail} pawn={PawnTag(pawn)}" + (string.IsNullOrEmpty(extra) ? "" : $" extra=({extra})");
-                WarnThrottled(msg, intervalTicks);
-            }
+        public static void StageFail(Pawn pawn, string stage, string fail, string extra = null, int intervalTicks = 120)
+        {
+            if (!Enabled) return;
+            string msg = $"[CMW][Fail] {stage}:{fail} pawn={PawnTag(pawn)}" + (string.IsNullOrEmpty(extra) ? "" : $" extra=({extra})");
+            WarnThrottled(msg, intervalTicks);
         }
     }
+}

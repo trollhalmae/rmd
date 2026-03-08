@@ -23,32 +23,112 @@ namespace CrossMapWorkMVP
         // targetB = destination cell (other map)
         // job.count = destination map uniqueID
 
-        private const int UseDelayTicks = 60; // 약 1초 정도 "탑승/출입" 연출
+        private const int UseDelayTicks = 60;
 
-        public override bool TryMakePreToilReservations(bool errorOnFailed) => true;
+        private void DLog(string msg)
+        {
+            Log.Message("[CMW_BillTest][PORTAL] pawn=" + (pawn != null ? pawn.LabelShort : "null") + " " + msg);
+        }
+
+        private static bool IsUrgentNeedNow(Pawn p)
+        {
+            string reason;
+            try
+            {
+                return CMW_UrgentNeedGate.ShouldYieldNow(p, out reason);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool HasLocalBillChain(Map map)
+        {
+            if (map == null || map.listerThings == null) return false;
+            List<Thing> all = map.listerThings.AllThings;
+            if (all == null) return false;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i] is UnfinishedThing)
+                    return true;
+            }
+            return false;
+        }
+
+        private bool ShouldAbortPortal(string stage)
+        {
+            if (pawn == null || pawn.Map == null) return false;
+            if (IsUrgentNeedNow(pawn)) return false;
+
+            Job cur = pawn.CurJob;
+            if (cur != null && cur.def != null)
+            {
+                string defName = cur.def.defName;
+                if (defName == "DoBill" ||
+                    defName == "CMW_DoBillAcrossMaps" ||
+                    defName == "CMW_DeliverBillAcrossMapsPayload" ||
+                    defName == "CMW_ResumeBillAcrossMaps")
+                {
+                    DLog("abort portal " + stage + " active-bill-chain curJob=" + defName + " map=" + pawn.Map.uniqueID);
+                    return true;
+                }
+            }
+
+            if (HasLocalBillChain(pawn.Map))
+            {
+                DLog("abort portal " + stage + " local-bill-chain map=" + pawn.Map.uniqueID);
+                return true;
+            }
+
+            return false;
+        }
+
+        public override bool TryMakePreToilReservations(bool errorOnFailed) { return true; }
 
         protected override IEnumerable<Toil> MakeNewToils()
         {
-            // 안전장치
-            this.FailOn(() => pawn == null || pawn.Dead || pawn.Downed || pawn.Map == null);
+            this.FailOn(delegate { return pawn == null || pawn.Dead || pawn.Downed || pawn.Map == null; });
 
             IntVec3 approach = job.targetA.Cell;
 
+            yield return new Toil
+            {
+                initAction = delegate
+                {
+                    DLog("Start approach=" + approach
+                        + " curMap=" + (pawn != null && pawn.Map != null ? pawn.Map.uniqueID.ToString() : "null")
+                        + " destMapId=" + job.count
+                        + " destCell=" + job.targetB.Cell);
+
+                    if (ShouldAbortPortal("start"))
+                    {
+                        EndJobWith(JobCondition.Incompletable);
+                    }
+                },
+                defaultCompleteMode = ToilCompleteMode.Instant
+            };
+
             yield return Toils_Goto.GotoCell(approach, PathEndMode.OnCell);
 
-            // 잠깐 대기(“문 열고 들어간다” 느낌)
-            var wait = Toils_General.Wait(UseDelayTicks);
+            Toil wait = Toils_General.Wait(UseDelayTicks);
             wait.WithProgressBarToilDelay(TargetIndex.A);
             yield return wait;
 
             yield return new Toil
             {
-                initAction = () =>
+                initAction = delegate
                 {
                     try
                     {
+                        if (ShouldAbortPortal("before-teleport"))
+                        {
+                            EndJobWith(JobCondition.Incompletable);
+                            return;
+                        }
+
                         int destMapId = job.count;
-                        Map destMap = Find.Maps.Find(m => m.uniqueID == destMapId);
+                        Map destMap = Find.Maps.Find(delegate (Map m) { return m.uniqueID == destMapId; });
                         if (destMap == null)
                         {
                             EndJobWith(JobCondition.Incompletable);
@@ -56,8 +136,6 @@ namespace CrossMapWorkMVP
                         }
 
                         IntVec3 destCell = job.targetB.Cell;
-
-                        // 목적지가 막혀있으면 근처로 보정
                         if (!destCell.IsValid || !destCell.InBounds(destMap) || !destCell.Standable(destMap))
                         {
                             destCell = CellFinder.StandableCellNear(destMap.Center, destMap, 60f);
@@ -68,11 +146,15 @@ namespace CrossMapWorkMVP
                             }
                         }
 
-                        // 텔포
+                        DLog("Teleport begin fromMap=" + (pawn != null && pawn.Map != null ? pawn.Map.uniqueID.ToString() : "null")
+                            + " toMap=" + destMap.uniqueID
+                            + " destCell=" + destCell);
+
                         if (pawn.Spawned)
                             pawn.DeSpawn(DestroyMode.Vanish);
 
                         GenSpawn.Spawn(pawn, destCell, destMap, pawn.Rotation, WipeMode.Vanish);
+                        DLog("Teleport done nowMap=" + (pawn != null && pawn.Map != null ? pawn.Map.uniqueID.ToString() : "null"));
 
                         EndJobWith(JobCondition.Succeeded);
                     }

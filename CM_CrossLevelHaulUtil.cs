@@ -482,6 +482,12 @@ namespace CrossMapWorkMVP
 
             try
             {
+                CrossMapWorkMVP.CMW_TeleportCooldown.MarkTeleportNow(pawn);
+            }
+            catch { }
+
+            try
+            {
                 if (pawn.Spawned) pawn.DeSpawn();
             }
             catch { }
@@ -489,15 +495,19 @@ namespace CrossMapWorkMVP
             try
             {
                 GenSpawn.Spawn(pawn, destCell, destMap, WipeMode.Vanish);
+                return;
             }
             catch
             {
-                try
-                {
-                    IntVec3 near = CellFinder.StandableCellNear(destCell, destMap, 6f);
-                    GenSpawn.Spawn(pawn, near, destMap, WipeMode.Vanish);
-                }
-                catch { }
+            }
+
+            try
+            {
+                IntVec3 near = CellFinder.StandableCellNear(destCell, destMap, 6f);
+                GenSpawn.Spawn(pawn, near, destMap, WipeMode.Vanish);
+            }
+            catch
+            {
             }
         }
     }

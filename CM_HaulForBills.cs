@@ -255,132 +255,17 @@ namespace CrossMapWorkMVP
 
         public override bool ShouldSkip(Pawn pawn, bool forced = false)
         {
-            if (pawn == null || pawn.Map == null) return true;
-            if (!CrossMapLink.IsReady) return true;
-            if (CrossMapLink.InsideMap == null || CrossMapLink.OutsideMap == null) return true;
-
-            int now = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
-            int last;
-            if (_lastTryTick.TryGetValue(pawn.thingIDNumber, out last) && now < last + CooldownTicks)
-                return true;
-
-            return false;
+            return true;
         }
 
         public override bool HasJobOnThing(Pawn pawn, Thing t, bool forced = false)
         {
-            if (pawn == null || t == null) return false;
-            if (pawn.Map == null) return false;
-            if (!CrossMapLink.IsReady) return false;
-
-            int now = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
-            int last;
-            if (_lastTryTick.TryGetValue(pawn.thingIDNumber, out last) && now < last + CooldownTicks)
-                return false;
-
-            if (t.Map != pawn.Map) return false;
-            if (!t.Spawned) return false;
-            if (!t.def.EverHaulable) return false;
-            if (t.IsForbidden(pawn)) return false;
-
-            // If storage exists => SlotGroup priority; otherwise allow portal radius/home fallback via util.
-            if (!CMW_BillUtil.IsValidBillSourceThing(pawn.Map, t, fallbackRadius: 30))
-                return false;
-
-            Map hub = GetOtherMap(pawn.Map);
-            if (hub == null) return false;
-
-            IntVec3 approach = CrossMapLink.GetAutoPortalCell(pawn.Map);
-            IntVec3 arrival = CrossMapLink.GetAutoPortalCell(hub);
-            if (!approach.IsValid || !arrival.IsValid) return false;
-            if (!approach.InBounds(pawn.Map) || !arrival.InBounds(hub)) return false;
-
-            // IMPORTANT: Don't create jobs that can't reach portal cell.
-            if (!approach.Standable(pawn.Map)) return false;
-            if (!pawn.CanReach(approach, PathEndMode.OnCell, Danger.Some)) return false;
-
-            Building bench;
-            if (!TryFindBenchRequestingDef(hub, t.def, pawn, out bench)) return false;
-
-            if (IsBenchClaimedByOther(bench, pawn, now)) return false;
-
-            int remaining = ComputeRemainingNeededForDefAtBench(bench, t.def, NearBenchRadius, now);
-            if (remaining <= 0) return false;
-
-            if (!pawn.CanReserve(t, 1, -1, null, forced)) return false;
-            if (!pawn.CanReach(t, PathEndMode.ClosestTouch, Danger.Some)) return false;
-
-            return true;
+            return false;
         }
 
         public override Job JobOnThing(Pawn pawn, Thing t, bool forced = false)
         {
-            if (pawn == null || t == null) return null;
-            if (pawn.Map == null) return null;
-            if (!CrossMapLink.IsReady) return null;
-
-            Map hub = GetOtherMap(pawn.Map);
-            if (hub == null) return null;
-
-            Building bench;
-            if (!TryFindBenchRequestingDef(hub, t.def, pawn, out bench)) return null;
-
-            int now = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
-            int remaining = ComputeRemainingNeededForDefAtBench(bench, t.def, NearBenchRadius, now);
-            if (remaining <= 0) return null;
-
-            if (IsBenchClaimedByOther(bench, pawn, now)) return null;
-            ClaimBench(bench, pawn, now, ttlTicks: 1800);
-
-            _lastTryTick[pawn.thingIDNumber] = now;
-
-            IntVec3 approach = CrossMapLink.GetAutoPortalCell(pawn.Map);
-            IntVec3 arrival = CrossMapLink.GetAutoPortalCell(hub);
-
-            if (!approach.IsValid || !arrival.IsValid) return null;
-            if (!approach.InBounds(pawn.Map) || !arrival.InBounds(hub)) return null;
-            if (!approach.Standable(pawn.Map)) return null;
-            if (!pawn.CanReach(approach, PathEndMode.OnCell, Danger.Some)) return null;
-
-            int firstTake = Math.Min(t.stackCount, Math.Min(MaxPerThingTake, remaining));
-            if (firstTake <= 0) return null;
-
-            Job job = JobMaker.MakeJob(CMW_JobDefOf2.CMW_HaulAcrossMaps, t, new LocalTargetInfo(approach));
-            job.count = firstTake;
-            job.targetC = new LocalTargetInfo(arrival);
-
-            // bench metadata for JobDriver
-            if (job.targetQueueB == null) job.targetQueueB = new List<LocalTargetInfo>();
-            job.targetQueueB.Clear();
-            if (bench != null) job.targetQueueB.Add(bench);
-
-            // also set targetB for reliable goto-to-bench in JobDriver
-            if (bench != null) job.targetB = bench;
-
-            // Queue A: only remaining needed amount
-            if (job.targetQueueA == null) job.targetQueueA = new List<LocalTargetInfo>();
-            if (job.countQueue == null) job.countQueue = new List<int>();
-            job.targetQueueA.Clear();
-            job.countQueue.Clear();
-
-            job.targetQueueA.Add(t);
-            job.countQueue.Add(firstTake);
-            remaining -= firstTake;
-
-            if (remaining > 0)
-                TryBuildQueue(pawn, t, forced, job, remaining);
-
-            // in-flight planned record
-            int planned = 0;
-            try
-            {
-                for (int i = 0; i < job.countQueue.Count; i++) planned += job.countQueue[i];
-            }
-            catch { planned = 0; }
-
-            AddPlanned(bench, t.def, planned, now, ttl: 1800);
-
-            return job;
+            return null;
         }
 
         // ---------------- internals ----------------

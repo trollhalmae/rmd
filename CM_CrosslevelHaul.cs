@@ -43,6 +43,23 @@ namespace CrossMapWorkMVP
                 unloadIndex = 0;
                 unloadList = null;
                 collectedAny = false;
+
+                try
+                {
+                    string defName = job?.def?.defName ?? "null";
+                    string aTag = (job != null && job.targetA.IsValid && job.targetA.HasThing)
+                        ? CMW_DebugLog.ThingTag(job.targetA.Thing)
+                        : "none";
+                    string bTag = (job != null && job.targetB.IsValid) ? job.targetB.ToString() : "none";
+                    int qA = job?.targetQueueA?.Count ?? 0;
+                    int qB = job?.targetQueueB?.Count ?? 0;
+                    int mapId = pawn?.Map?.uniqueID ?? -1;
+
+                    CMW_DebugLog.Stage(pawn, "JobStart",
+                        $"def={defName} A={aTag} B={bTag} queueA={qA} queueB={qB} map={mapId}",
+                        30);
+                }
+                catch { }
             });
 
             // ---------------- collect loop (PUAH-like queue) ----------------
@@ -182,8 +199,40 @@ namespace CrossMapWorkMVP
             });
 
             // go to portal cell on current map (targetB)
+            yield return CMW_ToilHelpers.Instant(() =>
+            {
+                try
+                {
+                    CMW_DebugLog.Stage(pawn, "GotoPortal",
+                        $"def={job?.def?.defName} B={job?.targetB} map={pawn?.Map?.uniqueID}",
+                        30);
+                }
+                catch { }
+            });
+
             yield return Toils_Goto.GotoCell(TargetIndex.B, PathEndMode.OnCell);
             yield return Toils_General.Wait(UseDelayTicks);
+
+            // ✅ 텔포 직전: 실제로 들고 있거나 인벤에 있는게 0이면 텔포 금지(출구 드롭/들락날락 방지)
+            yield return CMW_ToilHelpers.Instant(() =>
+            {
+                try
+                {
+                    bool hasCarried = pawn.carryTracker != null && pawn.carryTracker.CarriedThing != null;
+                    bool hasInv = pawn.inventory != null && pawn.inventory.innerContainer != null && pawn.inventory.innerContainer.Count > 0;
+
+                    if (!hasCarried && !hasInv)
+                    {
+                        CMW_DebugLog.StageFail(pawn, "Teleport", "Blocked_NoItems", $"def={job?.def?.defName}", 60);
+                        EndJobWith(JobCondition.Incompletable);
+                        return;
+                    }
+                }
+                catch
+                {
+                    EndJobWith(JobCondition.Incompletable);
+                }
+            });
 
             // ---------------- teleport once ----------------
             yield return CMW_ToilHelpers.Instant(() =>
@@ -227,10 +276,13 @@ namespace CrossMapWorkMVP
                     return;
                 }
 
-                try { CMW_DebugLog.Stage(pawn, "TeleportOK", $"dest={destMap.uniqueID} arrival={arrival} final={finalCell}", 30); } catch { }
+                CMW_DebugLog.Stage(pawn, "TeleportOK", $"dest={destMap.uniqueID} arrival={arrival} final={finalCell}", 30);
+
+                // ✅ 텔포 직후 쿨다운 기록 (역텔포 루프 방지)
+                CMW_TeleportCooldown.MarkTeleportNow(pawn);
+
                 CMW_CrossLevelHaulUtil.TeleportPawn(pawn, destMap, finalCell);
             });
-
 
             // BillHaul: go to bench after teleport BEFORE unloading, so drop happens near bench instead of portal.
             yield return new Toil
@@ -238,7 +290,13 @@ namespace CrossMapWorkMVP
                 initAction = () =>
                 {
                     Building b = null;
-                    try { b = job?.targetB.Thing as Building; } catch { b = null; }
+                    try
+                    {
+                        // ✅ bench는 targetQueueB[0]로 전달됨 (targetB는 portal cell)
+                        if (job?.targetQueueB != null && job.targetQueueB.Count > 0)
+                            b = job.targetQueueB[0].Thing as Building;
+                    }
+                    catch { b = null; }
 
                     if (b == null || b.Destroyed || b.Map != pawn.Map)
                     {
@@ -277,6 +335,14 @@ namespace CrossMapWorkMVP
                         if (carried != null && !carried.Destroyed && !unloadList.Contains(carried))
                             unloadList.Add(carried);
                     }
+                }
+                catch { }
+
+                try
+                {
+                    CMW_DebugLog.Stage(pawn, "UnloadList",
+                        $"count={(unloadList != null ? unloadList.Count : -1)} inv={(pawn.inventory?.innerContainer?.Count ?? -1)} carried={(pawn.carryTracker?.CarriedThing != null)}",
+                        30);
                 }
                 catch { }
             });
@@ -348,6 +414,27 @@ namespace CrossMapWorkMVP
                     found = false;
                     storeCell = IntVec3.Invalid;
                 }
+
+                // --- DEBUG: why/where we drop ---
+                try
+                {
+                    string qb0 = "none";
+                    try
+                    {
+                        if (job?.targetQueueB != null && job.targetQueueB.Count > 0)
+                            qb0 = job.targetQueueB[0].Thing != null
+                                ? job.targetQueueB[0].Thing.GetType().Name
+                                : job.targetQueueB[0].ToString();
+                    }
+                    catch { }
+
+                    CMW_DebugLog.Stage(pawn, "DropPlan",
+                        $"def={job?.def?.defName} item={CMW_DebugLog.ThingTag(it)} isBill={isBillHaul} qb0={qb0} " +
+                        $"foundStore={found} storeCell={storeCell} bench={(billBench != null ? billBench.Position.ToString() : "null")} " +
+                        $"pos={pawn.Position} map={pawn.Map?.uniqueID}",
+                        30);
+                }
+                catch { }
 
                 IntVec3 dropCell;
                 ThingPlaceMode mode;

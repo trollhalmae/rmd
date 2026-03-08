@@ -56,14 +56,29 @@ namespace CrossMapWorkMVP
 
             int now = Find.TickManager.TicksGame;
 
+            bool urgentNeedNow = CMW_UrgentNeedGate.ShouldYieldNow(pawn, out string urgentReason);
+            bool blockNeedPortalForBillChain = IsCrossMapBillChainActive(pawn) && !urgentNeedNow;
+
+            if (blockNeedPortalForBillChain)
+            {
+                Log.Message("[CMW_BillTest][NEED] SkipNeedPortalDuringBillChain pawn=" + pawn.LabelShort
+                    + " curJob=" + (pawn.CurJob != null && pawn.CurJob.def != null ? pawn.CurJob.def.defName : "null"));
+            }
+
             // 1) Needs-driven transfer first (rest/food/joy/outdoors)
-            if (CanNeedSwitch(pawn, now))
+            if (CanNeedSwitch(pawn, now) && !blockNeedPortalForBillChain)
             {
                 // REST
                 if (NeedsRestMove(pawn, curMap, otherMap))
                 {
                     if (TryMakePortalThinkResult(__instance, pawn, otherMap, out ThinkResult tr))
                     {
+                        Log.Message("[CMW_BillTest][NEED] NeedPortalJob pawn=" + pawn.LabelShort
+                            + " curMap=" + curMap.uniqueID + " destMap=" + otherMap.uniqueID
+                            + " curJob=" + (pawn.CurJob != null && pawn.CurJob.def != null ? pawn.CurJob.def.defName : "null")
+                            + " reason=rest"
+                            + (urgentNeedNow ? " urgent=" + urgentReason : "")
+                            + " approach=" + tr.Job.targetA.Cell);
                         MarkNeedSwitch(pawn, now);
                         __result = tr;
                         return;
@@ -75,6 +90,12 @@ namespace CrossMapWorkMVP
                 {
                     if (TryMakePortalThinkResult(__instance, pawn, otherMap, out ThinkResult tr))
                     {
+                        Log.Message("[CMW_BillTest][NEED] NeedPortalJob pawn=" + pawn.LabelShort
+                            + " curMap=" + curMap.uniqueID + " destMap=" + otherMap.uniqueID
+                            + " curJob=" + (pawn.CurJob != null && pawn.CurJob.def != null ? pawn.CurJob.def.defName : "null")
+                            + " reason=food"
+                            + (urgentNeedNow ? " urgent=" + urgentReason : "")
+                            + " approach=" + tr.Job.targetA.Cell);
                         MarkNeedSwitch(pawn, now);
                         __result = tr;
                         return;
@@ -86,6 +107,12 @@ namespace CrossMapWorkMVP
                 {
                     if (TryMakePortalThinkResult(__instance, pawn, otherMap, out ThinkResult tr))
                     {
+                        Log.Message("[CMW_BillTest][NEED] NeedPortalJob pawn=" + pawn.LabelShort
+                            + " curMap=" + curMap.uniqueID + " destMap=" + otherMap.uniqueID
+                            + " curJob=" + (pawn.CurJob != null && pawn.CurJob.def != null ? pawn.CurJob.def.defName : "null")
+                            + " reason=joy"
+                            + (urgentNeedNow ? " urgent=" + urgentReason : "")
+                            + " approach=" + tr.Job.targetA.Cell);
                         MarkNeedSwitch(pawn, now);
                         __result = tr;
                         return;
@@ -97,6 +124,12 @@ namespace CrossMapWorkMVP
                 {
                     if (TryMakePortalThinkResult(__instance, pawn, otherMap, out ThinkResult tr))
                     {
+                        Log.Message("[CMW_BillTest][NEED] NeedPortalJob pawn=" + pawn.LabelShort
+                            + " curMap=" + curMap.uniqueID + " destMap=" + otherMap.uniqueID
+                            + " curJob=" + (pawn.CurJob != null && pawn.CurJob.def != null ? pawn.CurJob.def.defName : "null")
+                            + " reason=outdoors"
+                            + (urgentNeedNow ? " urgent=" + urgentReason : "")
+                            + " approach=" + tr.Job.targetA.Cell);
                         MarkNeedSwitch(pawn, now);
                         __result = tr;
                         return;
@@ -228,6 +261,42 @@ namespace CrossMapWorkMVP
                 if (dn.IndexOf("Wander", StringComparison.OrdinalIgnoreCase) >= 0) return true;
                 if (dn.IndexOf("Wait", StringComparison.OrdinalIgnoreCase) >= 0) return true;
             }
+            return false;
+        }
+
+
+        private static bool IsCrossMapBillChainJob(Job job)
+        {
+            if (job == null || job.def == null) return false;
+
+            if (job.def == JobDefOf.DoBill) return true;
+
+            string defName = job.def.defName;
+            if (string.IsNullOrEmpty(defName)) return false;
+
+            return defName == "DoBill"
+                || defName == "CMW_DoBillAcrossMaps"
+                || defName == "CMW_DeliverBillAcrossMapsPayload"
+                || defName == "CMW_ResumeBillAcrossMaps";
+        }
+
+        private static bool IsCrossMapBillChainActive(Pawn pawn)
+        {
+            if (pawn == null || pawn.jobs == null) return false;
+
+            if (IsCrossMapBillChainJob(pawn.CurJob))
+                return true;
+
+            if (pawn.jobs.jobQueue != null)
+            {
+                for (int i = 0; i < pawn.jobs.jobQueue.Count; i++)
+                {
+                    Job queued = pawn.jobs.jobQueue[i].job;
+                    if (IsCrossMapBillChainJob(queued))
+                        return true;
+                }
+            }
+
             return false;
         }
 
@@ -406,6 +475,97 @@ namespace CrossMapWorkMVP
             }
 
             return false;
+        }
+    }
+}
+
+
+
+namespace CrossMapWorkMVP
+{
+    internal static class CMW_UrgentNeedGate
+    {
+        public static bool ShouldYieldNow(Pawn pawn, out string reason)
+        {
+            reason = null;
+            if (pawn == null || pawn.needs == null) return false;
+
+            try
+            {
+                var food = pawn.needs.food;
+                if (food != null && food.CurLevelPercentage <= 0.30f)
+                {
+                    reason = "food:" + food.CurLevelPercentage.ToString("F2");
+                    return true;
+                }
+            }
+            catch { }
+
+            try
+            {
+                var rest = pawn.needs.rest;
+                if (rest != null && rest.CurLevelPercentage <= 0.30f)
+                {
+                    reason = "rest:" + rest.CurLevelPercentage.ToString("F2");
+                    return true;
+                }
+            }
+            catch { }
+
+            try
+            {
+                var joy = pawn.needs.joy;
+                if (joy != null && joy.CurLevelPercentage <= 0.30f)
+                {
+                    reason = "joy:" + joy.CurLevelPercentage.ToString("F2");
+                    return true;
+                }
+            }
+            catch { }
+
+            return false;
+        }
+    }
+}
+
+namespace CrossMapWorkMVP
+{
+    [HarmonyPatch(typeof(JobDriver), nameof(JobDriver.DriverTick))]
+    public static class Patch_JobDriver_DriverTick_UrgentInterrupt
+    {
+        private static readonly Dictionary<int, int> lastInterruptTickByPawn = new Dictionary<int, int>();
+        private const int InterruptCooldownTicks = 90;
+        private const int ResumeBlockAfterInterruptTicks = 1800;
+
+        public static void Postfix(JobDriver __instance)
+        {
+            if (!(__instance is JobDriver_DoBill)) return;
+
+            Pawn pawn = null;
+            try { pawn = Traverse.Create(__instance).Field("pawn").GetValue<Pawn>(); }
+            catch { pawn = null; }
+            if (pawn == null || pawn.jobs == null || pawn.Dead || pawn.Downed || pawn.Map == null) return;
+
+            Job curJob = null;
+            try { curJob = pawn.CurJob; } catch { curJob = null; }
+            if (curJob == null || curJob.def == null) return;
+            if (curJob.def != JobDefOf.DoBill && curJob.def.defName != "DoBill") return;
+            if (curJob.playerForced) return;
+
+            string reason;
+            if (!CMW_UrgentNeedGate.ShouldYieldNow(pawn, out reason)) return;
+
+            int now = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
+            int id = pawn.thingIDNumber;
+            int last;
+            if (lastInterruptTickByPawn.TryGetValue(id, out last) && now - last < InterruptCooldownTicks)
+                return;
+
+            lastInterruptTickByPawn[id] = now;
+            CMW_ResumeAfterInterruptGate.Set(pawn, ResumeBlockAfterInterruptTicks);
+            Log.Message("[CMW_BillTest][NEED] InterruptDoBill pawn=" + pawn.LabelShort + " reason=" + reason);
+            try { pawn.jobs.EndCurrentJob(JobCondition.InterruptForced, true); }
+            catch { }
         }
     }
 }
